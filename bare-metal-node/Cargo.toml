@@ -1,0 +1,15 @@
+[package]
+name = "bare-metal-node"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cortex-m = "0.7.7"
+cortex-m-rt = "0.7.3"
+# The state-of-the-art Real-Time Concurrency Framework
+cortex-m-rtic = "1.1.4" 
+# Hardware abstraction layer specifically supported by our QEMU machine flag
+lm3s6965 = "0.2.0"     
+# Modern embedded printing via semihosting to streaming terminal output
+panic-semihosting = "0.6.0"
+cortex-m-semihosting = "0.5.0"

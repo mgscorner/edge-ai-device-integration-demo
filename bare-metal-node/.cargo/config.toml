@@ -1,0 +1,11 @@
+
+[target.thumbv7m-none-eabi]
+
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+]
+# Add "-monitor none" to the arguments:
+runner = "qemu-system-arm -cpu cortex-m3 -machine lm3s6965evb -nographic -monitor none -semihosting-config enable=on,target=native -kernel"
+[build]
+# Set default cross-compilation target
+target = "thumbv7m-none-eabi"

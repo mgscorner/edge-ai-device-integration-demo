@@ -1,5 +1,3 @@
-# edge-ai-device-integration-demo
-
 # Factory Edge Sensor AI Demo
 
 A distributed edge-inference demo that models how constrained bare-metal sensor nodes can communicate through a gateway to a higher-level fusion system.
