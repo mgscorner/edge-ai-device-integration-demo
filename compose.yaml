@@ -1,0 +1,48 @@
+name: edge-ai-device-integration
+
+services:
+
+  bare-metal-node:
+    build:
+      context: ./bare-metal-node
+
+
+  fusion-node:
+    build:
+      context: ./fusion-node
+
+    environment:
+      FUSION_PORT: "5006"
+
+
+  gateway-node:
+    build:
+      context: ./gateway-node
+
+    environment:
+      SENSOR_PORT: "5005"
+
+      UART_HOST: bare-metal-node
+      UART_PORT: "7000"
+
+      FUSION_HOST: fusion-node
+      FUSION_PORT: "5006"
+
+    depends_on:
+      - bare-metal-node
+      - fusion-node
+
+
+  sensor-sim-node:
+    build:
+      context: ./sensor-sim-node
+
+    environment:
+      GATEWAY_HOST: gateway-node
+      GATEWAY_PORT: "5005"
+
+    ports:
+      - "8501:8501"
+
+    depends_on:
+      - gateway-node

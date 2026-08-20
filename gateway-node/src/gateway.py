@@ -1,67 +1,114 @@
+import os
 import socket
 import time
 
-# Sensor simulator -> Gateway
-UDP_LISTEN_IP = "0.0.0.0"
-UDP_LISTEN_PORT = 5005
 
-# Gateway -> QEMU UART
-UART_HOST = "host.docker.internal"
-UART_PORT = 7000
+UDP_LISTEN_HOST = "0.0.0.0"
+UDP_LISTEN_PORT = int(
+    os.getenv("SENSOR_PORT", "5005")
+)
 
-# Gateway -> Fusion node
-FUSION_HOST = "host.docker.internal"
-FUSION_PORT = 5006
+UART_HOST = os.getenv(
+    "UART_HOST",
+    "host.docker.internal",
+)
+
+UART_PORT = int(
+    os.getenv("UART_PORT", "7000")
+)
+
+FUSION_HOST = os.getenv(
+    "FUSION_HOST",
+    "host.docker.internal",
+)
+
+FUSION_PORT = int(
+    os.getenv("FUSION_PORT", "5006")
+)
 
 
 def connect_uart():
     while True:
         try:
-            sock = socket.create_connection((UART_HOST, UART_PORT))
-            print(f"[gateway] UART connected to {UART_HOST}:{UART_PORT}")
+            sock = socket.create_connection(
+                (UART_HOST, UART_PORT)
+            )
+
+            print(
+                f"[gateway] Connected to edge node "
+                f"{UART_HOST}:{UART_PORT}"
+            )
+
             return sock
-        except OSError as e:
-            print(f"[gateway] UART not ready: {e}")
+
+        except OSError as error:
+            print(
+                f"[gateway] Edge node unavailable: {error}"
+            )
+
             time.sleep(1)
 
 
-udp_in = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-udp_in.bind((UDP_LISTEN_IP, UDP_LISTEN_PORT))
+udp_in = socket.socket(
+    socket.AF_INET,
+    socket.SOCK_DGRAM,
+)
 
-udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp_in.bind(
+    (UDP_LISTEN_HOST, UDP_LISTEN_PORT)
+)
+
+udp_out = socket.socket(
+    socket.AF_INET,
+    socket.SOCK_DGRAM,
+)
 
 uart = connect_uart()
 
-print(f"[gateway] Listening for sensor UDP on port {UDP_LISTEN_PORT}")
+print(
+    f"[gateway] Listening for sensor data "
+    f"on UDP :{UDP_LISTEN_PORT}"
+)
+
 
 while True:
+
     sensor_data, sender = udp_in.recvfrom(1024)
 
     if len(sensor_data) != 4:
         print(
-            f"[gateway] Ignoring packet with {len(sensor_data)} bytes; expected 4"
+            f"[gateway] Ignoring {len(sensor_data)} byte packet"
         )
         continue
 
-    signed_values = [
-        int.from_bytes(bytes([b]), byteorder="big", signed=True)
-        for b in sensor_data
+    values = [
+        int.from_bytes(
+            bytes([byte]),
+            byteorder="big",
+            signed=True,
+        )
+        for byte in sensor_data
     ]
 
-    print(f"[gateway] Sensor data: {signed_values}")
+    print(
+        f"[gateway] Sensor {values}"
+    )
 
     try:
-        # Send the same 4 raw bytes to the Cortex-M UART.
         uart.sendall(sensor_data)
 
-        # Current Rust node returns exactly one inference-score byte.
         result = uart.recv(1)
 
         if not result:
-            raise ConnectionError("UART connection closed")
+            raise ConnectionError(
+                "Edge-node UART connection closed"
+            )
 
-    except (OSError, ConnectionError) as e:
-        print(f"[gateway] UART connection lost: {e}")
+    except (OSError, ConnectionError) as error:
+
+        print(
+            f"[gateway] UART connection lost: {error}"
+        )
 
         try:
             uart.close()
@@ -71,8 +118,14 @@ while True:
         uart = connect_uart()
         continue
 
+
     score = result[0]
 
-    print(f"[gateway] Inference result: {score}")
+    print(
+        f"[gateway] Inference score {score}"
+    )
 
-    udp_out.sendto(result, (FUSION_HOST, FUSION_PORT))
+    udp_out.sendto(
+        result,
+        (FUSION_HOST, FUSION_PORT),
+    )

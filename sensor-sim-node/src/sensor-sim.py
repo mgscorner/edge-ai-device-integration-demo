@@ -1,3 +1,4 @@
+import os
 import socket
 import time
 import struct
@@ -5,46 +6,181 @@ import numpy as np
 import streamlit as st
 
 # Network Configurations mapping to your QEMU boundary
-GATEWAY_HOST = "host.docker.internal"
-GATEWAY_PORT = 5005
+GATEWAY_HOST = os.getenv("GATEWAY_HOST", "host.docker.internal")
+GATEWAY_PORT = int(os.getenv("GATEWAY_PORT", "5005"))
 
-st.title("🏭 Factory Edge AI: Live HIL Telemetry Dashboard")
-st.write("Control the industrial sensor array stream directly into the bare-metal Rust emulator.")
+MAX_LOG_LINES = 20
 
-# User Interface controls to manipulate the live data pipeline
-anomaly_knob = st.slider("⚠️ Inject Machine Anomaly (Structural Degradation)", 0, 100, 0)
-transmission_speed = st.slider("⏱️ Telemetry Transmission Delay (seconds)", 0.1, 2.0, 0.5)
+# ---------------------------------------------------------
+# Session state
+# ---------------------------------------------------------
+if "tx_log" not in st.session_state:
+    st.session_state.tx_log = []
 
-# Generate a base baseline signal mimicking nominal operation [X, Y, Z, Temp]
-base_signal = np.array([10, -5, 15, 5], dtype=np.int8)
 
-# Start looping the data broadcast when the user clicks the button
-if st.button("🚀 Start Live Telemetry Broadcast"):
-    st.success(f"Streaming live sensor frames to QEMU on UDP port {GATEWAY_PORT}...")
+if "tx_count" not in st.session_state:
+    st.session_state.tx_count = 0
 
-    # Establish standard host socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+# ---------------------------------------------------------
+def sensor_changed():
+    send_frame() 
 
-    while True:
-        # Generate random high-frequency environment noise
-        vibration_noise = np.random.randint(-3, 4, size=4, dtype=np.int8)
-        current_frame = base_signal + vibration_noise
 
-        # If the user ramps up the slider, systematically inject critical anomaly scaling
-        if anomaly_knob > 0:
-            anomaly_offset = np.array([
-                int(anomaly_knob * 0.8),  # Severe X-axis displacement
-                int(anomaly_knob * -0.3), # Secondary Y-axis harmonic shift
-                int(anomaly_knob * 0.9),  # Severe Z-axis displacement
-                int(anomaly_knob * 0.4)   # Rising ambient bearing heat
-            ], dtype=np.int8)
-            current_frame = np.clip(current_frame + anomaly_offset, -128, 127).astype(np.int8)
+# ---------------------------------------------------------
+def add_log(message: str):
+    timestamp = time.strftime("%H:%M:%S")
 
-        # Pack the 4 inputs into raw bytes (4 signed 8-bit integers = '4b')
-        payload = struct.pack('4b', *current_frame)
+    st.session_state.tx_log.append(
+        f"{timestamp}  {message}"
+    )
 
-        # Stream the packet over the boundary fence
-        sock.sendto(payload, (GATEWAY_HOST, GATEWAY_PORT))
+    st.session_state.tx_log = (
+        st.session_state.tx_log[-MAX_LOG_LINES:]
+    )
 
-        st.write(f"Transmitting Frame: {list(current_frame)}")
-        time.sleep(transmission_speed)
+
+@st.cache_resource
+
+# ---------------------------------------------------------
+def get_socket():
+    return socket.socket(socket.AF_INET, socket.SOCK_DGRAM, )
+
+
+# ---------------------------------------------------------
+# Sensor frame
+# ---------------------------------------------------------
+
+def current_sensor_values():
+    return [
+        st.session_state.sensor_x,
+        st.session_state.sensor_y,
+        st.session_state.sensor_z,
+        st.session_state.sensor_temp,
+    ]
+
+
+def send_frame():
+    values = current_sensor_values()
+
+    # Four signed 8-bit values
+    payload = struct.pack("4b", *values, )
+
+    get_socket().sendto(payload, (GATEWAY_HOST, GATEWAY_PORT), )
+
+    st.session_state.tx_count += 1
+
+    hex_data = " ".join(f"{byte:02X}"
+        for byte in payload
+    )
+
+    add_log(f"TX #{st.session_state.tx_count:04d} " f"{values}  |  {hex_data}")
+
+
+
+# ---------------------------------------------------------
+# UI
+# ---------------------------------------------------------
+st.set_page_config(
+    page_title="Edge Sensor Simulator",
+    page_icon="📡",
+    layout="wide",
+)
+
+st.title("📡 Edge Sensor Simulator")
+
+st.caption(
+    "Interactive 3-axis vibration and temperature source "
+    "for the edge AI integration demo."
+)
+
+st.subheader("Sensor Values")
+
+col_x, col_y, col_z, col_temp = st.columns(4)
+
+with col_x:
+    st.slider("X Axis", -128, 127, 10, key="sensor_x", on_change=sensor_changed, )
+
+with col_y:
+    st.slider("Y Axis", -128, 127, -5, key="sensor_y", on_change=sensor_changed, )
+
+with col_z:
+    st.slider("Z Axis", -128, 127, 15, key="sensor_z", on_change=sensor_changed, )
+
+with col_temp:
+    st.slider("Temperature °C",-40, 100, 5, key="sensor_temp", on_change=sensor_changed, )
+
+st.divider()
+
+
+# ---------------------------------------------------------
+# Transmission controls
+# ---------------------------------------------------------
+
+control_a, control_b, control_c = st.columns(3)
+
+with control_a:
+    continuous = st.toggle(
+        "Continuous transmission",
+        value=True,
+    )
+
+with control_b:
+    interval = st.slider(
+        "Interval (seconds)",
+        min_value=0.1,
+        max_value=2.0,
+        value=0.5,
+        step=0.1,
+        disabled=not continuous,
+    )
+
+with control_c:
+    st.write("")
+    st.write("")
+
+    if st.button(
+        "Send one frame",
+        use_container_width=True,
+    ):
+        send_frame()
+
+
+if continuous:
+    st.caption(
+        "Continuous mode: current sensor values are sampled "
+        "and transmitted periodically."
+    )
+else:
+    st.caption(
+        "On-change mode: one frame is transmitted whenever "
+        "a sensor value changes."
+    )
+
+
+
+# ---------------------------------------------------------
+# Independent transmission fragment
+# ---------------------------------------------------------
+
+run_every = interval if continuous else None
+
+
+@st.fragment(run_every=interval if continuous else None)
+def transmitter():
+    if continuous:
+        send_frame()
+
+    status_a, status_b = st.columns(2)
+
+    with status_a:
+        st.metric("Frames transmitted", st.session_state.tx_count, )
+
+    with status_b:
+        st.metric("Mode", "Continuous" if continuous else "On change", )
+
+    st.caption(f"UDP → {GATEWAY_HOST}:{GATEWAY_PORT}" )
+
+    st.text_area("Protocol Output", value="\n".join(st.session_state.tx_log), height=220, disabled=True, )
+
+
+transmitter()
