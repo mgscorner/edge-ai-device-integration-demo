@@ -11,7 +11,7 @@ The project keeps the Cortex-M node focused on **sensor processing and local inf
 * The Bare-Metal Node performs local TinyML inference and returns the inference result through the gateway.
 * Finally, the Sensor Fusion Node evaluates and aggregates the edge inference output for higher-level system decisions.
   
-<img width="1520" height="708" alt="Recording2026-08-17221041-ezgif com-cut" src="https://github.com/user-attachments/assets/49728fff-924d-425c-a977-0d55a0c4827b" />
+<img width="800" height="408" alt="ezgif com-speed" src="https://github.com/user-attachments/assets/ede82d4c-80cd-496d-a26c-bafdf21c48dd" />
 
 ## Architecture
 
