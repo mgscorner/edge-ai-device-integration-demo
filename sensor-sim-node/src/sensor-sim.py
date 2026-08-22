@@ -6,7 +6,7 @@ import numpy as np
 import streamlit as st
 
 # Network Configurations mapping to your QEMU boundary
-GATEWAY_HOST = os.getenv("GATEWAY_HOST", "host.docker.internal")
+GATEWAY_HOST = os.getenv("GATEWAY_HOST", "gateway-node")
 GATEWAY_PORT = int(os.getenv("GATEWAY_PORT", "5005"))
 
 MAX_LOG_LINES = 20
@@ -23,7 +23,9 @@ if "tx_count" not in st.session_state:
 
 # ---------------------------------------------------------
 def sensor_changed():
-    send_frame() 
+    # Only send immediately if we aren't already streaming continuously
+    if not st.session_state.get("continuous_toggle", True):
+        send_frame() 
 
 
 # ---------------------------------------------------------
@@ -40,7 +42,6 @@ def add_log(message: str):
 
 
 @st.cache_resource
-
 # ---------------------------------------------------------
 def get_socket():
     return socket.socket(socket.AF_INET, socket.SOCK_DGRAM, )
@@ -49,7 +50,6 @@ def get_socket():
 # ---------------------------------------------------------
 # Sensor frame
 # ---------------------------------------------------------
-
 def current_sensor_values():
     return [
         st.session_state.sensor_x,
@@ -72,7 +72,7 @@ def send_frame():
     hex_data = " ".join(f"{byte:02X}"
         for byte in payload
     )
-
+    print(f"TX #{st.session_state.tx_count:04d} " f"{values}  |  {hex_data}")
     add_log(f"TX #{st.session_state.tx_count:04d} " f"{values}  |  {hex_data}")
 
 
@@ -80,11 +80,7 @@ def send_frame():
 # ---------------------------------------------------------
 # UI
 # ---------------------------------------------------------
-st.set_page_config(
-    page_title="Edge Sensor Simulator",
-    page_icon="📡",
-    layout="wide",
-)
+st.set_page_config(page_title="Edge Sensor Simulator", page_icon="📡", layout="wide",)
 
 st.title("📡 Edge Sensor Simulator")
 
@@ -115,53 +111,33 @@ st.divider()
 # ---------------------------------------------------------
 # Transmission controls
 # ---------------------------------------------------------
-
 control_a, control_b, control_c = st.columns(3)
 
 with control_a:
-    continuous = st.toggle(
-        "Continuous transmission",
-        value=True,
-    )
+    continuous = st.toggle("Continuous transmission", value=True, key="continuous_toggle")
 
 with control_b:
-    interval = st.slider(
-        "Interval (seconds)",
-        min_value=0.1,
-        max_value=2.0,
-        value=0.5,
-        step=0.1,
-        disabled=not continuous,
-    )
+    interval = st.slider("Interval (seconds)", min_value=0.1, max_value=2.0,
+                            value=0.5, step=0.1, disabled=not continuous, )
 
 with control_c:
     st.write("")
     st.write("")
 
-    if st.button(
-        "Send one frame",
-        use_container_width=True,
-    ):
+    if st.button("Send one frame", use_container_width=True, ):
         send_frame()
 
 
 if continuous:
-    st.caption(
-        "Continuous mode: current sensor values are sampled "
-        "and transmitted periodically."
-    )
+    st.caption("Continuous mode: current sensor values are sampled " "and transmitted periodically." )
 else:
-    st.caption(
-        "On-change mode: one frame is transmitted whenever "
-        "a sensor value changes."
-    )
+    st.caption( "On-change mode: one frame is transmitted whenever " "a sensor value changes.")
 
 
 
 # ---------------------------------------------------------
 # Independent transmission fragment
 # ---------------------------------------------------------
-
 run_every = interval if continuous else None
 
 

@@ -4,71 +4,41 @@ import time
 
 
 UDP_LISTEN_HOST = "0.0.0.0"
-UDP_LISTEN_PORT = int(
-    os.getenv("SENSOR_PORT", "5005")
-)
+UDP_LISTEN_PORT = int(os.getenv("SENSOR_PORT", "5005"))
 
-UART_HOST = os.getenv(
-    "UART_HOST",
-    "host.docker.internal",
-)
+UART_HOST = os.getenv("UART_HOST", "host.docker.internal",)
 
-UART_PORT = int(
-    os.getenv("UART_PORT", "7000")
-)
+UART_PORT = int(os.getenv("UART_PORT", "7000"))
 
-FUSION_HOST = os.getenv(
-    "FUSION_HOST",
-    "host.docker.internal",
-)
+FUSION_HOST = os.getenv("FUSION_HOST", "host.docker.internal",)
 
-FUSION_PORT = int(
-    os.getenv("FUSION_PORT", "5006")
-)
+FUSION_PORT = int(os.getenv("FUSION_PORT", "5006"))
 
 
 def connect_uart():
     while True:
         try:
-            sock = socket.create_connection(
-                (UART_HOST, UART_PORT)
-            )
+            sock = socket.create_connection((UART_HOST, UART_PORT))
 
-            print(
-                f"[gateway] Connected to edge node "
-                f"{UART_HOST}:{UART_PORT}"
-            )
+            print(f"[gateway] Connected to edge node " f"{UART_HOST}:{UART_PORT}")
 
             return sock
 
         except OSError as error:
-            print(
-                f"[gateway] Edge node unavailable: {error}"
-            )
+            print(f"[gateway] Edge node unavailable: {error}")
 
             time.sleep(1)
 
 
-udp_in = socket.socket(
-    socket.AF_INET,
-    socket.SOCK_DGRAM,
-)
+udp_in = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,)
 
-udp_in.bind(
-    (UDP_LISTEN_HOST, UDP_LISTEN_PORT)
-)
+udp_in.bind((UDP_LISTEN_HOST, UDP_LISTEN_PORT))
 
-udp_out = socket.socket(
-    socket.AF_INET,
-    socket.SOCK_DGRAM,
-)
+udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,)
 
 uart = connect_uart()
 
-print(
-    f"[gateway] Listening for sensor data "
-    f"on UDP :{UDP_LISTEN_PORT}"
-)
+print(f"[gateway] Listening for sensor data " f"on UDP :{UDP_LISTEN_PORT}")
 
 
 while True:
