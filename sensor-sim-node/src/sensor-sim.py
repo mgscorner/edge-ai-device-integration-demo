@@ -21,11 +21,18 @@ if "tx_log" not in st.session_state:
 if "tx_count" not in st.session_state:
     st.session_state.tx_count = 0
 
+# session state initialization
+if "chart_data" not in st.session_state:
+    st.session_state.chart_data = np.zeros((20, 3)) # Keeps last 20 readings for X, Y, Z
+
+
 # ---------------------------------------------------------
 def sensor_changed():
     # Only send immediately if we aren't already streaming continuously
     if not st.session_state.get("continuous_toggle", True):
         send_frame() 
+
+
 
 
 # ---------------------------------------------------------
@@ -74,66 +81,74 @@ def send_frame():
     )
     print(f"TX #{st.session_state.tx_count:04d} " f"{values}  |  {hex_data}")
     add_log(f"TX #{st.session_state.tx_count:04d} " f"{values}  |  {hex_data}")
-
+    new_row = np.array([[values[0], values[1], values[2]]])
+    st.session_state.chart_data = np.vstack([st.session_state.chart_data[1:], new_row])
 
 
 # ---------------------------------------------------------
 # UI
 # ---------------------------------------------------------
+with st.sidebar:
+    st.header("Transmission Controls")
+    #continuous = st.toggle("Continuous transmission", value=True, key="continuous_toggle")
+    # Move interval and buttons here too...
+
 st.set_page_config(page_title="Edge Sensor Simulator", page_icon="📡", layout="wide",)
-
-st.title("📡 Edge Sensor Simulator")
-
+st.markdown(
+    """
+    <style>
+        .block-container {
+            padding-top: 1rem;
+            padding-bottom: 1rem;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 st.caption(
     "Interactive 3-axis vibration and temperature source "
     "for the edge AI integration demo."
 )
 
-st.subheader("Sensor Values")
+st.title("📡 Edge Sensor Simulator")
+with st.sidebar:
+    st.subheader("Sensor Values")
+    # ---------------------------------------------------------
+    # Transmission controls
+    # ---------------------------------------------------------
+    control_a, control_b, control_c = st.columns(3)
 
-col_x, col_y, col_z, col_temp = st.columns(4)
+    with control_a:
+        continuous = st.toggle("Continuous transmission", value=True, key="continuous_toggle")
 
-with col_x:
-    st.slider("X Axis", -128, 127, 10, key="sensor_x", on_change=sensor_changed, )
+    with control_b:
+        interval = st.slider("Interval (seconds)", min_value=0.1, max_value=2.0,
+                                value=0.5, step=0.1, disabled=not continuous, )
 
-with col_y:
-    st.slider("Y Axis", -128, 127, -5, key="sensor_y", on_change=sensor_changed, )
+    with control_c:
+        st.write("")
+        st.write("")
 
-with col_z:
-    st.slider("Z Axis", -128, 127, 15, key="sensor_z", on_change=sensor_changed, )
+        if st.button("Send single frame", use_container_width=True, ):
+            send_frame()
 
-with col_temp:
-    st.slider("Temperature °C",-40, 100, 5, key="sensor_temp", on_change=sensor_changed, )
+    st.divider()
 
-st.divider()
+    col_x, col_y, col_z, col_temp = st.columns(4)
 
+    with col_x:
+        st.slider("X Axis", -128, 127, 10, key="sensor_x", on_change=sensor_changed, )
 
-# ---------------------------------------------------------
-# Transmission controls
-# ---------------------------------------------------------
-control_a, control_b, control_c = st.columns(3)
+    with col_y:
+        st.slider("Y Axis", -128, 127, -5, key="sensor_y", on_change=sensor_changed, )
 
-with control_a:
-    continuous = st.toggle("Continuous transmission", value=True, key="continuous_toggle")
+    with col_z:
+        st.slider("Z Axis", -128, 127, 15, key="sensor_z", on_change=sensor_changed, )
 
-with control_b:
-    interval = st.slider("Interval (seconds)", min_value=0.1, max_value=2.0,
-                            value=0.5, step=0.1, disabled=not continuous, )
+    with col_temp:
+        st.slider("Temperature °C",-40, 100, 5, key="sensor_temp", on_change=sensor_changed, )
 
-with control_c:
-    st.write("")
-    st.write("")
-
-    if st.button("Send one frame", use_container_width=True, ):
-        send_frame()
-
-
-if continuous:
-    st.caption("Continuous mode: current sensor values are sampled " "and transmitted periodically." )
-else:
-    st.caption( "On-change mode: one frame is transmitted whenever " "a sensor value changes.")
-
-
+    st.divider()
 
 # ---------------------------------------------------------
 # Independent transmission fragment
@@ -145,18 +160,14 @@ run_every = interval if continuous else None
 def transmitter():
     if continuous:
         send_frame()
-
     status_a, status_b = st.columns(2)
-
     with status_a:
         st.metric("Frames transmitted", st.session_state.tx_count, )
-
     with status_b:
         st.metric("Mode", "Continuous" if continuous else "On change", )
-
+    st.line_chart(st.session_state.chart_data,  height=220)
     st.caption(f"UDP → {GATEWAY_HOST}:{GATEWAY_PORT}" )
-
-    st.text_area("Protocol Output", value="\n".join(st.session_state.tx_log), height=220, disabled=True, )
+    st.text_area("Protocol Output", value="\n".join(st.session_state.tx_log), height=120, disabled=True, )
 
 
 transmitter()
